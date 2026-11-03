@@ -1,10 +1,13 @@
-[[ssh-keys]]
-item = "github.com"
-vault = "Personal"
-
+# Order is the order the agent offers keys to hosts that aren't pinned in
+# ~/.ssh/config. GitHub is pinned there (IdentitiesOnly), so this order only
+# matters for other hosts; work key first so it wins when both are unlocked.
 [[ssh-keys]]
 item = "Function SSH Key"
 vault = "Employee"
+
+[[ssh-keys]]
+item = "github.com"
+vault = "Personal"
 
 [[ssh-keys]]
 item = "Unraid SSH"

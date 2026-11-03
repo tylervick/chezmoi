@@ -75,6 +75,14 @@
 	gpgSign = false
 	sort = version:refname
 
+{{- if eq .profile "work" }}
+
+# github.com is pinned to the work key in ~/.ssh/config; route personal repos
+# through the github-personal alias so they use the personal key instead.
+[url "git@github-personal:tylervick/"]
+	insteadOf = git@github.com:tylervick/
+{{- end }}
+
 [user]
 	email = {{ .email | quote }}
 	name = {{ .name | quote }}

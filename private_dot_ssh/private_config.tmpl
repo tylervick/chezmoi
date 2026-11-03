@@ -1,0 +1,27 @@
+# Colima's sshConfig: true adds this Include if it's missing; keeping it here
+# stops colima from rewriting this file.
+Include {{ .chezmoi.homeDir }}/.config/colima/ssh_config
+
+# Pin GitHub to one key. Without IdentitiesOnly the 1Password agent offers
+# every unlocked key, so when the work account is locked (Okta) GitHub accepts
+# a personal key and authenticates as the wrong user. With it pinned, a locked
+# work account fails auth rather than falling back to a personal key.
+# IdentityFile points at a public key; the agent holds the private half.
+{{- if eq .profile "work" }}
+Host github.com
+	IdentityFile ~/.ssh/function_github.pub
+	IdentitiesOnly yes
+
+Host github-personal
+	HostName github.com
+	User git
+	IdentityFile ~/.ssh/tylervick_github.pub
+	IdentitiesOnly yes
+{{- else }}
+Host github.com
+	IdentityFile ~/.ssh/tylervick_github.pub
+	IdentitiesOnly yes
+{{- end }}
+
+Host *
+	IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
