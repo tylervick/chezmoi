@@ -1,0 +1,19 @@
+# atuin: local-only. No account, no sync, no update checks (Tyler, overseer item 152, 2026-12-04).
+auto_sync = false
+update_check = false
+sync_address = "http://127.0.0.1:1"
+search_mode = "fuzzy"
+filter_mode = "global"
+filter_mode_shell_up_key_binding = "directory"
+style = "compact"
+inline_height = 20
+show_preview = true
+enter_accept = false
+secrets_filter = true
+history_filter = ["^ ", "^(pwd|ls|cd|clear|exit)$"]
+db_path = "~/.local/share/atuin/history.db"
+key_path = "~/.local/share/atuin/key"
+record_store_path = "~/.local/share/atuin/records.db"
+
+[meta]
+db_path = "~/.local/share/atuin/meta.db"

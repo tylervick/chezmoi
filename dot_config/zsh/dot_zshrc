@@ -76,6 +76,12 @@ antidote load
 # prompt. `-c` defers the process substitution itself, not just the source.
 zsh-defer -c 'source <(fzf --zsh)'
 
+# atuin: searchable history DB (cwd, exit code, duration), Ctrl-R only. Up/Down stay with
+# history-substring-search below (--disable-up-arrow). Deferred like fzf/mise/zoxide: eager init
+# cost ~55 ms at startup; the deferred init is ~80 ms of idle time. Must come after the fzf line
+# so atuin owns Ctrl-R. Local only: no sync (see ~/.config/atuin/config.toml). Added 2026-12-04.
+zsh-defer -c 'eval "$(atuin init zsh --disable-up-arrow)"'
+
 # history-substring-search key bindings (plugin is otherwise inert without these).
 # Bind both terminfo codes and raw escape sequences for robustness across terminals.
 bindkey "$terminfo[kcuu1]" history-substring-search-up
