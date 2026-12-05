@@ -12,6 +12,8 @@ setopt HIST_FCNTL_LOCK        # Use OS X FCNTL locking to avoid race conditions 
 setopt HIST_IGNORE_DUPS
 unsetopt HIST_IGNORE_ALL_DUPS
 setopt HIST_IGNORE_SPACE      # Ignore commands that start with space
+setopt HIST_FIND_NO_DUPS      # Up-arrow and Ctrl-R skip duplicates; the file still keeps every run
+setopt HIST_REDUCE_BLANKS     # Trim extra blanks so the same command is not stored twice
 setopt HIST_EXPIRE_DUPS_FIRST # Expire duplicate entries first when trimming history
 setopt SHARE_HISTORY          # Share history between all sessions
 setopt EXTENDED_HISTORY       # Save each command's start timestamp and the duration to the history file after it was executed
