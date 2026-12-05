@@ -27,7 +27,9 @@ if [ ! -x "$JQ" ]; then
 fi
 
 printf '%s' "$current" | "$JQ" --argjson m "$managed" '
-  (. * ($m | del(.hooks)))
+  . as $cur
+  | (. * ($m | del(.hooks)))
+  | .permissions.allow = ((($cur.permissions.allow // []) + ($m.permissions.allow // [])) | unique)
   | .hooks = (reduce (($m.hooks // {}) | to_entries[]) as $e (.hooks // {};
       .[$e.key] = ((.[$e.key] // []) as $have
         | $have + [$e.value[] | select(. as $x | any($have[]; . == $x) | not)])))
