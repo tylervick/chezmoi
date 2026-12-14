@@ -30,7 +30,7 @@ is encrypted at rest, so there is no key material to provision first (see
 - [Profiles](./doc/profiles.md) — `work` / `personal` mechanics
 - [Secrets](./doc/secrets.md) — 1Password `op://` references
 - [Migration plan](./doc/migration-plan.md) — how this setup was reworked
-- [Terminal & Claude Code](./doc/terminal.md) — Ghostty + Claude Code hooks
+- [Terminal, Claude Code & Codex](./doc/terminal.md) — Ghostty, Claude Code hooks, Codex CLI
 
 ## Common commands
 

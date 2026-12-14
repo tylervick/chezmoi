@@ -1,0 +1,103 @@
+#!/bin/bash
+# Codex config is MERGED into the live file, not overwritten: Codex itself
+# writes here (project trust entries, hook trust hashes, plugins, MCP servers)
+# and Orca promotes settings into it. A plain template would revert those on
+# every apply.
+#
+# The merge is textual and only ever touches the top-level keys listed below;
+# every other line — tables, comments, ordering — passes through byte-for-byte.
+# (No TOML round-trip: that would drop comments, and Orca tags its own lines
+# with trailing "# orca: ..." comments.)
+#
+# Semantics:
+#   ASSERT   — keys the repo owns; always win.
+#   DEFAULT  — first-run seeds; added only when the live file lacks the key,
+#              so a mode picked later in Codex or Orca survives.
+#
+# Each entry is "<key><TAB><full TOML line>". Values must stay single-line.
+# Auth is never managed here: it lives in ~/.codex/auth.json (`codex login`).
+set -euo pipefail
+
+CODEX_ASSERT=$(cat <<'TOML'
+notify	notify = [{{ printf "%s/.codex/hooks/notify-stop.sh" .chezmoi.homeDir | quote }}] # chezmoi-managed
+TOML
+)
+
+CODEX_DEFAULT=$(cat <<'TOML'
+approval_policy	approval_policy = "on-request"
+sandbox_mode	sandbox_mode = "workspace-write"
+TOML
+)
+
+export CODEX_ASSERT CODEX_DEFAULT
+
+exec awk '
+function load(spec, isassert,   n, i, rows, tab, k) {
+  n = split(spec, rows, "\n")
+  for (i = 1; i <= n; i++) {
+    tab = index(rows[i], "\t")
+    if (tab == 0) continue
+    k = substr(rows[i], 1, tab - 1)
+    order[++nkeys] = k
+    want[k] = substr(rows[i], tab + 1)
+    assert[k] = isassert
+  }
+}
+# Net bracket depth of a line, ignoring strings and comments.
+function depth(s,   opens, closes) {
+  gsub(/"([^"\\]|\\.)*"/, "", s)
+  gsub(/\047[^\047]*\047/, "", s)
+  sub(/#.*/, "", s)
+  opens = gsub(/[\[{]/, "", s)
+  closes = gsub(/[\]}]/, "", s)
+  return opens - closes
+}
+BEGIN {
+  load(ENVIRON["CODEX_ASSERT"], 1)
+  load(ENVIRON["CODEX_DEFAULT"], 0)
+}
+{ line[NR] = $0 }
+END {
+  # Scan the top-level region (everything before the first [table] header)
+  # for the managed keys, noting the line span each one occupies.
+  d = 0
+  for (i = 1; i <= NR; i++) {
+    s = line[i]
+    if (d == 0) {
+      if (s ~ /^[ \t]*\[/) break
+      if (s ~ /"""|\047\047\047/) { bail = 1; break }
+      cur = ""
+      for (j = 1; j <= nkeys; j++) {
+        k = order[j]
+        if (s ~ ("^[ \t]*\"?" k "\"?[ \t]*=")) { cur = k; first[k] = i }
+      }
+    }
+    d += depth(s)
+    if (cur != "") last[cur] = i
+    if (d < 0) { bail = 1; break }
+  }
+  if (d != 0) bail = 1
+  if (bail) {
+    # Multi-line strings or unbalanced brackets up top: never guess at a
+    # merge — leave the live file untouched.
+    print "modify_config.toml: unrecognised top-level layout, leaving live file unchanged" > "/dev/stderr"
+    for (i = 1; i <= NR; i++) print line[i]
+    exit 0
+  }
+  for (j = 1; j <= nkeys; j++) {
+    k = order[j]
+    if (!(k in first)) { print want[k]; added = 1 }
+  }
+  if (added && NR > 0 && line[1] !~ /^[ \t]*$/) print ""
+  for (i = 1; i <= NR; i++) {
+    skip = 0
+    for (j = 1; j <= nkeys; j++) {
+      k = order[j]
+      if (!assert[k] || !(k in first)) continue
+      if (i == first[k]) { print want[k]; skip = 1 }
+      else if (i > first[k] && i <= last[k]) skip = 1
+    }
+    if (!skip) print line[i]
+  }
+}
+'
