@@ -29,6 +29,7 @@ machine.
 | `dot_config/git/readonly_config.tmpl` | Git config — identity/signing key from profile |
 | `dot_config/zsh/` | Zsh config (zshrc, aliases, p10k, plugins) + modular `conf.d/*.zsh` |
 | `dot_config/…` | Other XDG configs (mise, colima, tmux, pnpm, 1Password SSH agent) |
+| `dot_claude/`, `dot_codex/` | Claude Code and Codex CLI settings + hooks (see [terminal.md](./terminal.md)) |
 | `private_Library/private_Application Support/` | macOS app support files (Ghostty config) |
 | `readonly_dot_zshenv` | `~/.zshenv` — sets `XDG_CONFIG_HOME` and `ZDOTDIR` |
 | `doc/` | This documentation (not deployed) |
@@ -45,6 +46,7 @@ chezmoi encodes file attributes in the source filename prefix:
 | `private_` | `0600`/`0700` permissions |
 | `readonly_` | Removes write bits (`0444`/`0555`) |
 | `run_` | Executed, not deployed (see scripts below) |
+| `modify_` | Script that receives the live file on stdin and prints the new contents — used where a tool also writes the file (`~/.codex/config.toml`) |
 | `*.tmpl` | Rendered through Go's `text/template` |
 
 Prefixes stack, e.g. `dot_config/git/readonly_config.tmpl` → rendered through

@@ -1,0 +1,11 @@
+{{- /*
+  Same guard as Claude Code's: Codex's PreToolUse hook uses the same contract
+  (tool call as JSON on stdin with .tool_input.command; exit 2 blocks and
+  stderr is shown to the model). Rendered from the Claude script so the
+  matching logic lives in one place; only the prose is retargeted.
+*/ -}}
+{{- include "dot_claude/hooks/executable_block-dangerous-bash.sh"
+    | replace "~/.claude/settings.json" "~/.codex/hooks.json"
+    | replace "~/.claude/" "~/.codex/"
+    | replace "Claude Code's own permissions" "Codex's own sandbox and approvals"
+    | replace "shown to Claude" "shown to Codex" -}}

@@ -1,0 +1,57 @@
+#!/bin/bash
+# Codex lifecycle hooks are MERGED into the live file, not overwritten: Orca
+# installs its own agent-status hooks into ~/.codex/hooks.json, and a plain
+# file would drop them on every apply. (Hooks live here rather than inline in
+# config.toml because Codex warns when one layer declares both.)
+#
+# Semantics, per event: entries already in the live file keep their position,
+# then any repo entry not already present is appended (exact-match dedupe).
+# Existing entries are never reordered — Codex records hook trust against
+# "<file>:<event>:<group>:<handler>", so a reshuffle would un-trust them.
+#
+# New or changed hooks do not run until trusted: open `codex` and use /hooks.
+set -euo pipefail
+
+live=$(cat)
+[ -n "$live" ] || live='{}'
+
+OURS=$(cat <<'JSON'
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.codex/hooks/block-dangerous-bash.sh\"",
+            "statusMessage": "Checking Bash command"
+          }
+        ]
+      }
+    ]
+  }
+}
+JSON
+)
+
+if ! command -v jq >/dev/null 2>&1; then
+  # Bootstrap: jq not installed yet (brew bundle hasn't run). Seed a fresh
+  # machine; never guess at a merge on an existing file — leave it untouched
+  # and let the next apply (with jq) converge it.
+  if [ "$live" = '{}' ]; then
+    printf '%s\n' "$OURS"
+  else
+    echo "modify_hooks.json: jq not found, leaving live file unchanged" >&2
+    printf '%s\n' "$live"
+  fi
+  exit 0
+fi
+
+printf '%s' "$live" | jq --argjson ours "$OURS" '
+  .hooks = (
+    (.hooks // {}) as $cur
+    | reduce ($ours.hooks | keys_unsorted[]) as $k ($cur;
+        .[$k] = (($cur[$k] // []) + ($ours.hooks[$k] - ($cur[$k] // []))))
+  )
+'

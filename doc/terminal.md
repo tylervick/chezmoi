@@ -1,9 +1,9 @@
-# Terminal & Claude Code
+# Terminal, Claude Code & Codex
 
 > [← Documentation index](./README.md)
 
-How the terminal (Ghostty) and Claude Code are configured, and the keybinds and
-hooks that come with them.
+How the terminal (Ghostty), Claude Code, and the Codex CLI are configured, and
+the keybinds and hooks that come with them.
 
 **TL;DR**
 - **Ghostty** config is ergonomics-only — no font override, no transparency. It
@@ -11,8 +11,11 @@ hooks that come with them.
   navigation, big scrollback, and paste safety.
 - **Claude Code** shows a rich statusline via [ccstatusline](https://github.com/sirmalloc/ccstatusline)
   and runs two local hooks: a destructive-command guard and a completion sound.
+- **Codex** mirrors the Claude setup: the same destructive-command guard and
+  completion sound, merged into `~/.codex` without clobbering what Codex and
+  Orca write there.
 - Source lives at `private_Library/private_Application Support/com.mitchellh.ghostty/config`
-  (plain file) and `dot_claude/` (`settings.json` + `hooks/`).
+  (plain file), `dot_claude/` (`settings.json` + `hooks/`), and `dot_codex/`.
 
 ---
 
@@ -83,6 +86,60 @@ the `statusLine` command:
 Both are deliberately conservative belt-and-suspenders checks on top of Claude
 Code's own permissions. To disable, remove the hook from `settings.json` or edit
 the script.
+
+---
+
+## Codex CLI
+
+Source: `dot_codex/`. Installed by `cask "codex"` in the Brewfile. Sign in once
+per machine with `codex login` — credentials live in `~/.codex/auth.json`, which
+is **not** managed here and must never be added to this repo.
+
+| Source | Target | How it is managed |
+|---|---|---|
+| `modify_private_config.toml.tmpl` | `~/.codex/config.toml` | **Merged.** Asserts `notify`; seeds `approval_policy = "on-request"` and `sandbox_mode = "workspace-write"` only if absent. Every other line is passed through untouched. |
+| `modify_hooks.json` | `~/.codex/hooks.json` | **Merged.** Appends the `PreToolUse` guard if missing; existing entries (e.g. Orca's status hooks) keep their position. |
+| `hooks/executable_block-dangerous-bash.sh.tmpl` | `~/.codex/hooks/block-dangerous-bash.sh` | Rendered from the Claude guard script — one copy of the matching logic. |
+| `hooks/executable_notify-stop.sh` | `~/.codex/hooks/notify-stop.sh` | Plain script. |
+| `rules/chezmoi-guard.rules.tmpl` | `~/.codex/rules/chezmoi-guard.rules` | Plain rendered file. |
+
+`config.toml` and `hooks.json` are `modify_` scripts because Codex and Orca both
+write to them at runtime: project trust (`[projects."…"]`), hook trust hashes
+(`[hooks.state."…"]`), plugins, MCP servers, and Orca's own hooks. A plain file
+would revert all of that on every `chezmoi apply`.
+
+### Guard and notification
+
+| Piece | What it does |
+|---|---|
+| `notify` → `hooks/notify-stop.sh` | Plays `Glass.aiff` on `agent-turn-complete` (Codex's equivalent of the Claude `Stop` hook). |
+| `PreToolUse` (Bash) → `hooks/block-dangerous-bash.sh` | Same checks as the Claude hook: `rm -r` on `/` or `$HOME`, and reads of real `.env` files. Exit 2 blocks. |
+| `rules/chezmoi-guard.rules` | Execpolicy `forbidden` rule for literal `rm -r /` / `rm -r $HOME`. Coarser than the hook (exact argv prefixes only), but needs no trust step. |
+| `approval_policy` / `sandbox_mode` | Seeded to Codex's interactive defaults so a fresh machine starts sandboxed; a mode chosen later in Codex or Orca is kept. |
+
+**Hooks must be trusted once.** Codex skips new or changed hooks until you
+review them: run `codex`, open `/hooks`, and trust the `PreToolUse` entry. Trust
+is recorded against the hook's hash, so editing the entry in
+`modify_hooks.json` means trusting it again.
+
+Check a rule with:
+
+```sh
+codex execpolicy check --pretty --rules ~/.codex/rules/chezmoi-guard.rules -- rm -rf /
+```
+
+### Under Orca
+
+Orca does not run Codex against `~/.codex` directly — it launches workers with
+its own `CODEX_HOME` and mirrors selected pieces of `~/.codex` into it. As of
+this writing that covers `rules/*.rules`, the `hooks/` directory, `AGENTS.md`,
+and the `model`, `approval_policy`, and `sandbox_mode` keys, but not `notify` or
+your own `hooks.json` entries. So for Orca-launched Codex the rules file and the
+approval/sandbox settings apply; the completion sound and the `PreToolUse` hook
+apply to `codex` run from a terminal.
+
+There is no global `AGENTS.md` here because the Claude side has no global
+`CLAUDE.md` either.
 
 ---
 

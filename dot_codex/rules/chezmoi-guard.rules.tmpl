@@ -1,0 +1,33 @@
+# Codex execpolicy rules (Starlark) — best-effort block of `rm -r` on / or
+# $HOME. Companion to hooks/block-dangerous-bash.sh: rules need no trust step
+# and Orca copies ~/.codex/rules/*.rules into the Codex home its workers use,
+# so this is the part of the guard that also covers Orca-launched Codex.
+#
+# Rules match exact argv prefixes. Codex splits simple `a && b` scripts into
+# separate commands first, but anything using globs, `~`, or `$HOME` is matched
+# as one opaque `bash -lc` string and slips past — the sandbox and the
+# PreToolUse hook are the backstop for those.
+#
+# Kept out of default.rules on purpose: Codex appends to that file itself when
+# you allow-list a command in the TUI.
+#
+# Test: codex execpolicy check --pretty --rules ~/.codex/rules/chezmoi-guard.rules -- rm -rf /
+prefix_rule(
+    pattern = [
+        "rm",
+        ["-r", "-R", "-rf", "-fr", "-Rf", "-fR", "--recursive"],
+        ["/", "/*", "~", "~/", {{ .chezmoi.homeDir | quote }}, {{ printf "%s/" .chezmoi.homeDir | quote }}],
+    ],
+    decision = "forbidden",
+    justification = "Recursive delete of / or the home directory. Delete a specific subdirectory instead.",
+    match = [
+        "rm -rf /",
+        "rm -fr {{ .chezmoi.homeDir }}",
+        "rm -r {{ .chezmoi.homeDir }}/ extra",
+    ],
+    not_match = [
+        "rm -rf ./build",
+        "rm -rf {{ .chezmoi.homeDir }}/tmp/scratch",
+        "rm /",
+    ],
+)
