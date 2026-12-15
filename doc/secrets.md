@@ -49,6 +49,12 @@ export SOME_API_TOKEN="op://<vault>/<item>/<field>"
 
 Run the consuming command under `op run -- <command>` to resolve the references.
 
+One exception to "never stored": the LiteLLM proxy key used by OpenCode and Pi
+is copied from 1Password into `~/.config/litellm/agents.key` (mode `0600`,
+outside this repo) by `litellm-agents-key`, because those agents run unattended
+and cannot answer a 1Password prompt per request. See
+[terminal.md](./terminal.md#opencode--pi-open-weight-models-via-litellm).
+
 > Multiple accounts: pass `--account <url-or-id>` to `op` (e.g.
 > `--account my.1password.com`) when more than one account is signed in.
 

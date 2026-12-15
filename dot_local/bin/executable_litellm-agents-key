@@ -1,0 +1,56 @@
+#!/bin/bash
+# Fetch this machine's LiteLLM virtual key from 1Password into a 0600 file
+# that OpenCode and Pi read at runtime. The key is never stored in chezmoi.
+#
+#   litellm-agents-key           fetch (or refresh) the key
+#   litellm-agents-key --check   call the proxy with the stored key
+#   litellm-agents-key --remove  delete the stored key
+#
+# A file rather than `op read` per request: both agents run unattended under
+# Orca, and Pi resolves its key on every request — a 1Password prompt each
+# time would stall them. Rotate by re-running after changing the item.
+#
+# Overrides: LITELLM_AGENTS_OP_REF (op:// secret reference), OP_ACCOUNT
+# (1Password account, when several are signed in; the item is on the
+# personal one).
+set -euo pipefail
+umask 077
+
+ref=${LITELLM_AGENTS_OP_REF:-op://Homelab/litellm-key-agents-macbook/credential}
+base_url=${LITELLM_BASE_URL:-http://lovelace:4000}
+# Fixed path: the OpenCode and Pi configs name it literally.
+dir=$HOME/.config/litellm
+file=$dir/agents.key
+
+case ${1:-} in
+  --remove)
+    rm -f "$file"
+    echo "removed $file"
+    exit 0
+    ;;
+  --check)
+    [ -s "$file" ] || { echo "no key at $file — run litellm-agents-key first" >&2; exit 1; }
+    # Key goes via a config on stdin, never argv (visible in `ps`).
+    printf 'header = "Authorization: Bearer %s"\n' "$(cat "$file")" |
+      curl --silent --show-error --fail --max-time 10 --config - "$base_url/v1/models" |
+      if command -v jq >/dev/null 2>&1; then jq -r '.data[].id'; else cat; fi
+    exit 0
+    ;;
+  "") ;;
+  *)
+    echo "usage: litellm-agents-key [--check|--remove]" >&2
+    exit 2
+    ;;
+esac
+
+command -v op >/dev/null 2>&1 || { echo "1Password CLI (op) not found" >&2; exit 1; }
+
+key=$(op read --no-newline "$ref")
+[ -n "$key" ] || { echo "1Password returned an empty credential for $ref" >&2; exit 1; }
+
+mkdir -p "$dir"
+tmp=$(mktemp "$dir/.agents.key.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+printf '%s' "$key" >"$tmp"
+mv -f "$tmp" "$file"
+echo "wrote $file"
