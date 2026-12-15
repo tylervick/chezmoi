@@ -1,0 +1,77 @@
+#!/bin/bash
+# Pi's custom-endpoint list is MERGED into the live file, not overwritten, so
+# providers added locally survive an apply.
+#
+# The repo owns exactly one key, providers.litellm — the LiteLLM proxy on the
+# tailnet. It is replaced wholesale (Pi's `models` is an array, so there is no
+# safe per-model merge); every other provider passes through.
+#
+# The API key is never in this repo. Pi runs the `!command` at request time;
+# it prints a 0600 file that `litellm-agents-key` writes from 1Password. Until
+# that file exists the models are listed but requests fail to authenticate.
+#
+# Context window and output limits are left at Pi's defaults (128k / 16k):
+# tighten them here once the proxy's model definitions settle.
+set -euo pipefail
+
+live=$(cat)
+[ -n "$live" ] || live='{}'
+
+OURS=$(cat <<'JSON'
+{
+  "name": "LiteLLM (lovelace)",
+  "baseUrl": "http://lovelace:4000/v1",
+  "api": "openai-completions",
+  "apiKey": "!cat \"$HOME/.config/litellm/agents.key\"",
+  "models": [
+    {
+      "id": "coder-glm",
+      "name": "Coder GLM"
+    },
+    {
+      "id": "coder-kimi",
+      "name": "Coder Kimi"
+    },
+    {
+      "id": "coder-deepseek",
+      "name": "Coder DeepSeek"
+    },
+    {
+      "id": "coder-qwen",
+      "name": "Coder Qwen"
+    },
+    {
+      "id": "coder-minimax",
+      "name": "Coder MiniMax"
+    }
+  ]
+}
+JSON
+)
+
+seed() {
+  printf '{\n  "$schema": "https://pi.dev/schemas/models.schema.json",\n  "providers": {\n    "litellm": %s\n  }\n}\n' \
+    "$(printf '%s' "$OURS" | sed '2,$s/^/    /')"
+}
+
+if ! command -v jq >/dev/null 2>&1; then
+  # Bootstrap: jq not installed yet (brew bundle hasn't run). Seed a fresh
+  # machine; never guess at a merge on an existing file.
+  if [ "$live" = '{}' ]; then
+    seed
+  else
+    echo "modify_models.json: jq not found, leaving live file unchanged" >&2
+    printf '%s\n' "$live"
+  fi
+  exit 0
+fi
+
+if ! merged=$(printf '%s' "$live" | jq --argjson ours "$OURS" '
+  (if has("$schema") then . else {"$schema": "https://pi.dev/schemas/models.schema.json"} + . end)
+  | .providers.litellm = $ours
+' 2>/dev/null); then
+  echo "modify_models.json: live file is not valid JSON, leaving it unchanged" >&2
+  printf '%s\n' "$live"
+  exit 0
+fi
+printf '%s\n' "$merged"

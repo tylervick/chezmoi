@@ -1,0 +1,82 @@
+#!/bin/bash
+# OpenCode's global config is MERGED into the live file, not overwritten:
+# OpenCode writes here itself (`opencode mcp add`, `opencode plugin`), and a
+# plain file would revert that on every apply.
+#
+# The repo owns exactly one key, providers.litellm — the LiteLLM proxy on the
+# tailnet. Everything else passes through, including the default `model` and
+# other providers (OpenRouter is connected via `opencode auth`, which lives in
+# ~/.local/share/opencode/auth.json and is not managed here).
+#
+# Semantics: providers.litellm is deep-merged with ours winning, so extra
+# per-model overrides added locally survive but the endpoint and key source
+# are always asserted.
+#
+# `litellm` is a provider OpenCode knows: with a working key it also discovers
+# models and their limits from the proxy. The models are still listed here,
+# with an explicit runtime `package`, so they exist (and fail with a clear
+# auth error rather than "Unsupported package") before discovery can succeed.
+#
+# The API key is never in this repo. `{file:…}` is resolved by OpenCode at
+# load time from a 0600 file that `litellm-agents-key` writes from 1Password.
+set -euo pipefail
+
+live=$(cat)
+[ -n "$live" ] || live='{}'
+
+OURS=$(cat <<'JSON'
+{
+  "name": "LiteLLM (lovelace)",
+  "package": "@opencode/ai/providers/openai-compatible",
+  "settings": {
+    "baseURL": "http://lovelace:4000",
+    "apiKey": "{file:~/.config/litellm/agents.key}"
+  },
+  "models": {
+    "coder-glm": {
+      "name": "Coder GLM"
+    },
+    "coder-kimi": {
+      "name": "Coder Kimi"
+    },
+    "coder-deepseek": {
+      "name": "Coder DeepSeek"
+    },
+    "coder-qwen": {
+      "name": "Coder Qwen"
+    },
+    "coder-minimax": {
+      "name": "Coder MiniMax"
+    }
+  }
+}
+JSON
+)
+
+seed() {
+  printf '{\n  "$schema": "https://opencode.ai/config.json",\n  "providers": {\n    "litellm": %s\n  }\n}\n' \
+    "$(printf '%s' "$OURS" | sed '2,$s/^/    /')"
+}
+
+if ! command -v jq >/dev/null 2>&1; then
+  # Bootstrap: jq not installed yet (brew bundle hasn't run). Seed a fresh
+  # machine; never guess at a merge on an existing file.
+  if [ "$live" = '{}' ]; then
+    seed
+  else
+    echo "modify_opencode.json: jq not found, leaving live file unchanged" >&2
+    printf '%s\n' "$live"
+  fi
+  exit 0
+fi
+
+if ! merged=$(printf '%s' "$live" | jq --argjson ours "$OURS" '
+  (if has("$schema") then . else {"$schema": "https://opencode.ai/config.json"} + . end)
+  | .providers.litellm = ((.providers.litellm // {}) * $ours)
+' 2>/dev/null); then
+  # Not plain JSON (OpenCode also accepts comments): never guess at a merge.
+  echo "modify_opencode.json: live file is not plain JSON, leaving it unchanged" >&2
+  printf '%s\n' "$live"
+  exit 0
+fi
+printf '%s\n' "$merged"

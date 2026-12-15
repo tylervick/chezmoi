@@ -1,4 +1,4 @@
-# Terminal, Claude Code & Codex
+# Terminal, Claude Code, Codex, OpenCode & Pi
 
 > [← Documentation index](./README.md)
 
@@ -14,6 +14,8 @@ the keybinds and hooks that come with them.
 - **Codex** mirrors the Claude setup: the same destructive-command guard and
   completion sound, merged into `~/.codex` without clobbering what Codex and
   Orca write there.
+- **OpenCode** and **Pi** get a `litellm` provider (open-weight coding models
+  on the tailnet proxy); the key is fetched from 1Password, never committed.
 - Source lives at `private_Library/private_Application Support/com.mitchellh.ghostty/config`
   (plain file), `dot_claude/` (`settings.json` + `hooks/`), and `dot_codex/`.
 
@@ -140,6 +142,67 @@ apply to `codex` run from a terminal.
 
 There is no global `AGENTS.md` here because the Claude side has no global
 `CLAUDE.md` either.
+
+---
+
+## OpenCode & Pi (open-weight models via LiteLLM)
+
+Source: `dot_config/opencode/`, `dot_pi/`, `dot_local/bin/`. Installed by
+`brew "opencode"` and `brew "pi-coding-agent"` in the Brewfile. Both agents get
+a `litellm` provider pointing at the LiteLLM proxy on the tailnet
+(`http://lovelace:4000`, OpenAI-compatible) with five models: `coder-glm`,
+`coder-kimi`, `coder-deepseek`, `coder-qwen`, `coder-minimax`.
+
+| Source | Target | How it is managed |
+|---|---|---|
+| `dot_config/opencode/modify_opencode.json` | `~/.config/opencode/opencode.json` | **Merged.** Asserts `providers.litellm` (deep merge, repo wins); everything else passes through. |
+| `dot_pi/agent/modify_models.json` | `~/.pi/agent/models.json` | **Merged.** Replaces `providers.litellm`; other providers pass through. |
+| `dot_local/bin/executable_litellm-agents-key` | `~/.local/bin/litellm-agents-key` | Plain script. Fetches the API key from 1Password. |
+
+Not managed, on purpose: OpenCode's `cli.json`, `tui.json` and `plugins/` (Orca
+writes its status plugin there), `~/.local/share/opencode/auth.json` (OpenRouter
+and any other `opencode auth` logins), Pi's `settings.json` and `auth.json`, and
+`~/.pi/agent/extensions` + `skills` (Orca installs those).
+
+### API key
+
+The proxy key is **not** in this repo. It lives in 1Password on the personal
+account (`op://Homelab/litellm-key-agents-macbook/credential`) and is copied once per machine
+into `~/.config/litellm/agents.key` (mode `0600`):
+
+```sh
+litellm-agents-key           # fetch or refresh from 1Password
+litellm-agents-key --check   # list the models the stored key can call
+litellm-agents-key --remove  # delete the stored key
+```
+
+OpenCode reads the file through `{file:~/.config/litellm/agents.key}`; Pi runs
+`cat` on it for each request. A file is used instead of calling `op` from the
+agents because both run unattended under Orca, where a 1Password prompt per
+request would stall them. Until the file exists the models are listed but every
+request fails with an authentication error. After rotating the key, re-run
+`litellm-agents-key`, then `opencode reload`.
+
+### Models
+
+Use `litellm/<model>`, e.g. `opencode run -m litellm/coder-qwen "…"` or
+`pi --model litellm/coder-qwen`. No default model is set here, so OpenCode keeps
+whatever was last picked (OpenRouter models stay available).
+
+`litellm` is a provider OpenCode already knows, so with a working key it also
+discovers models, limits and capabilities from the proxy; the five models are
+declared anyway so they exist before discovery succeeds. Pi has no discovery:
+its entries use Pi's default limits (128k context, 16k output) until tuned in
+`modify_models.json`.
+
+Use `http://lovelace:4000` directly. `llm.internal.milo.cat` is the same proxy
+behind Authelia, which the agents cannot sign in to.
+
+### Under Orca
+
+Both run as Orca chats or terminals (`orca agent launch --agent opencode|pi
+--surface chat --model litellm/coder-glm`). `orca agent models --agent pi` and
+`--agent opencode` list the `litellm/…` IDs once the config is applied.
 
 ---
 
